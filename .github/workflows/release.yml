@@ -181,6 +181,6 @@ jobs:
           unzip -p "dist/$NAME.xpi" manifest.json |
             bun scripts/update-manifest.ts "$url" > "$EXTENSION.json"
           gh release view updates > /dev/null 2>&1 ||
-            gh release create updates --latest=false --title updates \
+            gh release create updates --prerelease --title updates \
               --notes "Firefox update manifests. Installed add-ons read these files."
           gh release upload updates "$EXTENSION.json" --clobber
