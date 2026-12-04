@@ -10,7 +10,7 @@ Set the new `version` in `extensions/<name>/package.json`, rewrite
 Then tag the merged commit:
 
 ```sh
-git tag <name>-v<version>
+git tag -m "<name> <version>" <name>-v<version>
 git push origin <name>-v<version>
 ```
 
