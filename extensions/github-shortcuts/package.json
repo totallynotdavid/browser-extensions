@@ -2,7 +2,7 @@
   "name": "github-shortcuts",
   "version": "0.2.0",
   "private": true,
-  "description": "Shows the keyboard shortcut next to each item in GitHub's navigation menus.",
+  "description": "Shows the keyboard shortcut next to each tab of a GitHub repository.",
   "type": "module",
   "scripts": {
     "dev": "wxt",
@@ -16,6 +16,7 @@
     "postinstall": "wxt prepare"
   },
   "devDependencies": {
+    "@wxt-dev/auto-icons": "2.0.0",
     "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",

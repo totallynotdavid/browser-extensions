@@ -2,6 +2,8 @@
 // Without TAG, check every extension against its package.json version.
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 
+import { signedExtensions } from "./signed-extensions";
+
 const phase = process.argv[2];
 if (phase !== "source" && phase !== "built") {
   console.error("usage: verify-release.ts source|built");
@@ -84,6 +86,13 @@ if (errors.length > 0) {
 
 if (phase === "source" && tag && process.env.GITHUB_ENV) {
   appendFileSync(process.env.GITHUB_ENV, `EXTENSION=${targets[0].name}\n`);
+}
+if (phase === "built" && tag && process.env.GITHUB_OUTPUT) {
+  const [{ name, tagVersion }] = targets;
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `extension=${name}\nversion=${tagVersion}\nsign=${signedExtensions().includes(name)}\n`,
+  );
 }
 console.log(
   `${phase} check passed for ${targets.map((target) => target.name).join(", ")}`,

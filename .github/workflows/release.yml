@@ -10,20 +10,16 @@ on:
 permissions:
   contents: read
 
+env:
+  TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+
 jobs:
-  preflight:
-    name: Check the release can authenticate
+  build:
     runs-on: ubuntu-latest
-
-    permissions:
-      actions: read
-      contents: read
-      deployments: read
-
-    env:
-      TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-      GH_TOKEN: ${{ github.token }}
-
+    outputs:
+      extension: ${{ steps.built.outputs.extension }}
+      version: ${{ steps.built.outputs.version }}
+      sign: ${{ steps.built.outputs.sign }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,24 +27,10 @@ jobs:
 
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
 
-      - name: check that named environments exist
-        run: |
-          environments="$(bun -e '
-            const workflow = Bun.YAML.parse(await Bun.file(".github/workflows/release.yml").text());
-            for (const job of Object.values(workflow.jobs)) {
-              const environment = job.environment;
-              if (environment) console.log(typeof environment === "string" ? environment : environment.name);
-            }
-          ')"
-          if [ -z "$environments" ]; then
-            echo "no job names an environment"
-          fi
-          for environment in $environments; do
-            gh api "repos/$GITHUB_REPOSITORY/environments/$environment" --jq '.name'
-          done
-
       - name: check the tag has no release yet
         if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if output="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" 2>&1)"; then
             echo "a release for $TAG already exists" >&2
@@ -59,18 +41,102 @@ jobs:
             exit 1
           fi
 
-  release:
-    name: Zip and publish the extension
-    needs: preflight
-    runs-on: ubuntu-latest
+      - name: check the version and the release notes
+        run: bun run release:verify
 
+      - run: bun install --frozen-lockfile
+
+      - run: bun run check
+
+      - name: zip for chromium and firefox
+        run: bun run zip
+
+      - name: check the built manifests
+        id: built
+        run: bun run release:verify:built
+
+      - name: check the sources zip rebuilds the Firefox build
+        run: bun run release:verify:sources
+
+      - name: collect the zips
+        run: |
+          mkdir dist
+          # Unquoted so that the * of an unset EXTENSION expands.
+          # shellcheck disable=SC2086
+          cp extensions/${EXTENSION:-*}/.output/*.zip dist/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extension-zips
+          path: dist
+          if-no-files-found: error
+
+  sign:
+    needs: build
+    if: needs.build.outputs.sign == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NAME:
+        ${{ needs.build.outputs.extension }}-${{ needs.build.outputs.version }}
+      WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+      WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+    steps:
+      - name: skip without Mozilla credentials
+        if: env.WEB_EXT_API_KEY == ''
+        run:
+          echo "::warning::AMO_API_KEY is not set. The release has no signed
+          XPI."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.WEB_EXT_API_KEY != ''
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        if: env.WEB_EXT_API_KEY != ''
+
+      - run: bun install --frozen-lockfile --ignore-scripts
+        if: env.WEB_EXT_API_KEY != ''
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.WEB_EXT_API_KEY != ''
+        with:
+          name: extension-zips
+          path: dist
+
+      - name: sign with Mozilla
+        if: env.WEB_EXT_API_KEY != ''
+        run: |
+          unzip -q "dist/$NAME-firefox.zip" -d firefox
+          node_modules/.bin/web-ext sign --channel unlisted \
+            --source-dir firefox --artifacts-dir signed \
+            --upload-source-code "dist/$NAME-sources.zip" \
+            --approval-timeout 1200000
+          mv signed/*.xpi "signed/$NAME.xpi"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.WEB_EXT_API_KEY != ''
+        with:
+          name: signed-xpi
+          path: signed/*.xpi
+          if-no-files-found: error
+
+  publish:
+    needs: [build, sign]
+    # `sign` is skipped for an extension Mozilla does not sign.
+    if: >-
+      !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.build.result
+      == 'success' && contains(fromJSON('["success", "skipped"]'),
+      needs.sign.result)
+    runs-on: ubuntu-latest
     permissions:
       contents: write
-
     env:
-      TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
       GH_TOKEN: ${{ github.token }}
-
+      EXTENSION: ${{ needs.build.outputs.extension }}
+      NAME:
+        ${{ needs.build.outputs.extension }}-${{ needs.build.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,27 +144,43 @@ jobs:
 
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
 
-      - name: check the version and the release notes
-        run: bun run release:verify
-
-      - run: bun install --frozen-lockfile
-
-      - name: zip for chromium and firefox
-        run: bun run zip
-
-      - name: check the built manifests
-        run: bun run release:verify:built
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: extension-zips
-          path: extensions/*/.output/*.zip
-          if-no-files-found: error
-          include-hidden-files: true
+          pattern: "{extension-zips,signed-xpi}"
+          path: dist
+          merge-multiple: true
 
       - name: publish the release
-        if: startsWith(github.ref, 'refs/tags/')
-        run:
-          gh release create "$TAG" "extensions/$EXTENSION"/.output/*.zip --title
-          "$TAG" --notes-file "extensions/$EXTENSION/release-notes.md"
-          --generate-notes
+        run: |
+          mkdir assets
+          cp "dist/$NAME-chrome.zip" "dist/$NAME-firefox.zip" assets/
+          if [ -f "dist/$NAME.xpi" ]; then cp "dist/$NAME.xpi" assets/; fi
+          (cd assets && sha256sum -- * > SHA256SUMS)
+
+          {
+            cat "extensions/$EXTENSION/release-notes.md"
+            printf '\n[How to install](%s/%s/blob/%s/docs/install.md)\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG"
+          } > notes.md
+
+          # Compare with this extension's last release, not another's.
+          previous="$(gh release list --limit 100 --json tagName \
+            --jq "[.[].tagName | select(startswith(\"$EXTENSION-v\"))][0] // empty")"
+          changes=()
+          if [ -n "$previous" ]; then
+            changes=(--generate-notes --notes-start-tag "$previous")
+          fi
+
+          gh release create "$TAG" assets/* --verify-tag --latest=false \
+            --title "$TAG" --notes-file notes.md "${changes[@]}"
+
+      - name: point installed Firefox copies at the new XPI
+        run: |
+          [ -f "dist/$NAME.xpi" ] || exit 0
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$NAME.xpi"
+          unzip -p "dist/$NAME.xpi" manifest.json |
+            bun scripts/update-manifest.ts "$url" > "$EXTENSION.json"
+          gh release view updates > /dev/null 2>&1 ||
+            gh release create updates --latest=false --title updates \
+              --notes "Firefox update manifests. Installed add-ons read these files."
+          gh release upload updates "$EXTENSION.json" --clobber
