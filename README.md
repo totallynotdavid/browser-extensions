@@ -1,18 +1,20 @@
 # browser-extensions
 
-Small browser extensions for Chromium and Firefox. Each one is its own
-[WXT](https://wxt.dev) project under `extensions/`, in one Bun workspace.
+Small browser extensions for Chromium and Firefox, built with
+[WXT](https://wxt.dev). You install them from GitHub releases or from a local
+build, not from a browser store.
 
-## Extensions
+![GitHub repository tabs with a shortcut badge next to each label](docs/images/github-shortcuts-tabs.png)
 
-| Extension                                       | What it does                                                     |
-| ----------------------------------------------- | ---------------------------------------------------------------- |
-| [github-shortcuts](extensions/github-shortcuts) | Shows the keyboard shortcut next to each item in GitHub's menus. |
-| [peru-press](extensions/peru-press)             | Removes the client-side paywall on Grupo El Comercio news sites. |
+## Install
 
-## Build and load unpacked
+Download an extension's zip from
+[Releases](https://github.com/totallynotdavid/browser-extensions/releases) and
+load it as [Install an extension](docs/install.md) describes.
 
-Install [mise](https://mise.jdx.dev), then:
+## Build from source
+
+With [mise](https://mise.jdx.dev) installed:
 
 ```sh
 mise install
@@ -20,46 +22,18 @@ bun install --frozen-lockfile
 bun run build
 ```
 
-The build covers Chromium and Firefox. Each build lands in
-`extensions/<name>/.output/`.
+Then open `chrome://extensions`, turn on Developer mode, choose Load unpacked
+and select `extensions/github-shortcuts/.output/chrome-mv3`.
 
-- **Chromium:** open `chrome://extensions`, turn on Developer mode, choose Load
-  unpacked, and select `extensions/<name>/.output/chrome-mv3`.
-- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose Load
-  Temporary Add-on, and select
-  `extensions/<name>/.output/firefox-mv3/manifest.json`.
+## Extensions
 
-To develop one extension with reload on edit, run
-`bun run --cwd extensions/<name> dev` (or `dev:firefox`).
+| Extension                                    | What it does                                                         |
+| -------------------------------------------- | -------------------------------------------------------------------- |
+| [GitHub Shortcuts](docs/github-shortcuts.md) | Shows the keyboard shortcut next to each tab of a GitHub repository. |
+| [Peru Press](docs/peru-press.md)             | Blocks the paywall scripts on Grupo El Comercio news sites.          |
 
-Other scripts: `bun run test`, `bun run lint`, `bun run typecheck`,
-`bun run fix` (safe fixes and formatting), and `bun run check`, which runs every
-check and the build without writing source files.
+## Links
 
-## Add an extension
-
-1. Copy `package.json`, `wxt.config.ts`, `tsconfig.json` and `vitest.config.ts`
-   from an existing extension into `extensions/<name>/`.
-2. Set `name` and `version` in its `package.json` and the manifest fields in its
-   `wxt.config.ts`.
-3. Add its code under `entrypoints/` and its tests under `tests/`.
-4. Run `bun install --frozen-lockfile`. The root scripts and CI pick the new
-   folder up.
-
-## Release
-
-CI runs `bun run check` on each push and pull request. Push a tag named
-`<extension>-v<version>`, for example `github-shortcuts-v0.2.0`, to zip that
-extension for Chromium and Firefox and attach the zips to a GitHub release.
-
-Each extension keeps its notes in `extensions/<name>/release-notes.md`. The
-first line must be `<name> <version> is out.`. The release body is that file
-followed by GitHub's generated change list. The release run fails when the tag
-version is not the `package.json` version or the built `manifest.json` version,
-or when the first line is wrong.
-
-The release workflow also runs on pull requests and manual dispatch. Without a
-tag it checks every extension against its own `package.json` version, builds and
-zips them, and keeps the zips as a workflow artifact. It creates no release. To
-zip locally, run `bun run zip`, or `EXTENSION=<name> bun run zip` for one
-extension.
+- [Manual](docs/README.md)
+- [Contributing](.github/contributing.md)
+- [License](LICENSE)
