@@ -29,6 +29,9 @@ Leave Developer mode on. Chrome does not run an unpacked extension without it.
 To update, replace the folder's contents with the new zip's contents and press
 the reload button on the extension's card. Chrome does not update it for you.
 
+To run an extension that has no release, [build it](#build-from-source) and load
+`extensions/<name>/.output/chrome-mv3` the same way.
+
 ## Firefox
 
 With an `.xpi`: download it, open `about:addons`, and choose Install Add-on From
@@ -37,3 +40,15 @@ File in the gear menu. Firefox updates the add-on from later signed releases.
 Without one: open `about:debugging#/runtime/this-firefox`, choose Load Temporary
 Add-on and select the Firefox zip. Firefox removes a temporary add-on when it
 closes.
+
+## Build from source
+
+With [mise](https://mise.jdx.dev) installed:
+
+```sh
+mise install
+bun install --frozen-lockfile
+bun run build
+```
+
+Each build lands in `extensions/<name>/.output/`.
