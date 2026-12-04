@@ -2,6 +2,8 @@ import { defineConfig } from "wxt";
 
 export default defineConfig({
   imports: false,
+  modules: ["@wxt-dev/auto-icons"],
+  autoIcons: { baseIconPath: "assets/icon.svg", developmentIndicator: false },
   manifest: ({ browser }) => ({
     name: "Peru Press",
     description:

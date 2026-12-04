@@ -4,20 +4,36 @@ import { showShortcuts } from "../src/settings";
 
 const STYLE_ID = "github-shortcuts-badges";
 
-// GitHub puts the shortcut of a menu item in its data-hotkey attribute. The
-// selected item already shows its own hint.
+// GitHub does not mark its tabs with their shortcuts, so the list lives here,
+// keyed by each tab's data-tab-item.
+const TAB_SHORTCUTS = {
+  code: "g c",
+  issues: "g i",
+  "pull-requests": "g p",
+  discussions: "g g",
+  actions: "g a",
+  projects: "g b",
+  wiki: "g w",
+  "security-and-quality": "g s",
+};
+
+// The badge hangs from the label because GitHub draws the selected tab's
+// underline with the link's own ::after.
+const label = (tab: string) =>
+  `nav[aria-label="Repository"] a[data-tab-item="${tab}"] [data-component="text"]::after`;
+
 const BADGE_CSS = `
-[data-hotkey]:not(.selected)::after {
-  content: attr(data-hotkey);
+${Object.keys(TAB_SHORTCUTS).map(label).join(",\n")} {
   background: hsla(210deg 29% 70% / 0.2);
-  margin: 0 4px;
-  padding: 2px 6px;
-  display: inline-block;
-  line-height: 1em;
-  border-radius: 0.5rem;
-  font-family: monospace;
-  transition: background 0.2s ease-in-out;
+  margin-left: 6px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  font: 400 11px/1 monospace;
+  white-space: nowrap;
 }
+${Object.entries(TAB_SHORTCUTS)
+  .map(([tab, keys]) => `${label(tab)} { content: "${keys}"; }`)
+  .join("\n")}
 `;
 
 function render(visible: boolean) {
