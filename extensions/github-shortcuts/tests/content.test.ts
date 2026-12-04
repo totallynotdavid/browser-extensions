@@ -7,8 +7,21 @@ import { showShortcuts } from "../src/settings";
 
 function badgeStyles() {
   return [...document.head.querySelectorAll("style")].filter((style) =>
-    style.textContent.includes("attr(data-hotkey)"),
+    style.textContent.includes('content: "g c"'),
   );
+}
+
+// happy-dom computes no pseudo-element styles, so match each content rule
+// against the page.
+function badgeFor(element: Element) {
+  const rules = badgeStyles().flatMap((style) => [
+    ...(style.sheet?.cssRules ?? []),
+  ]) as CSSStyleRule[];
+  const rule = rules.find(
+    ({ selectorText, style }) =>
+      style.content && element.matches(selectorText.replace("::after", "")),
+  );
+  return rule?.style.content.replaceAll('"', "");
 }
 
 async function loadContentScript() {
@@ -40,6 +53,21 @@ describe("content script", () => {
       expect(badgeStyles()).toHaveLength(styles);
     },
   );
+
+  it("puts each repository tab's shortcut on its label", async () => {
+    const tab = (item: string) =>
+      `<a data-tab-item="${item}"><span data-component="text">${item}</span></a>`;
+    document.body.innerHTML = `
+      <nav aria-label="Repository">
+        ${["code", "pull-requests", "insights"].map(tab).join("")}
+      </nav>
+      <nav aria-label="Other">${tab("code")}</nav>`;
+
+    await loadContentScript();
+
+    const labels = [...document.querySelectorAll('[data-component="text"]')];
+    expect(labels.map(badgeFor)).toEqual(["g c", "g p", undefined, undefined]);
+  });
 
   it("removes the style when the setting turns off and restores it when it turns on", async () => {
     await loadContentScript();
