@@ -18,8 +18,8 @@
     "release:verify:sources": "bun scripts/verify-sources.ts"
   },
   "devDependencies": {
-    "oxfmt": "^0.81.0",
-    "oxlint": "^1.96.0",
-    "web-ext": "10.9.0"
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "web-ext": "10.10.0"
   }
 }
